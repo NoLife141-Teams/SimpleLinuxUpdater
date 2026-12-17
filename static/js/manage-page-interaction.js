@@ -192,7 +192,7 @@
                 const effectiveKey = !!server.has_key || globalKeyAvailable;
                 if (filters.auth === "password" && !server.has_password) return false;
                 if (filters.auth === "key" && !effectiveKey) return false;
-                if (tag && !server.tags.join(" ").toLowerCase().includes(tag)) return false;
+                if (tag && !server.tags.some(value => value.toLowerCase().includes(tag))) return false;
                 return !search || [server.name, server.host, server.user, server.tags.join(" ")].join(" ").toLowerCase().includes(search);
             }).sort((left, right) => {
                 const value = server => (sort.key === "tags" ? server.tags.join(",") : server[sort.key] || "").toString().toLowerCase();

@@ -232,9 +232,10 @@ func (s *Service) nextScheduleProjectionOccurrenceLocal(policy Policy, fromLocal
 	if loc == nil {
 		loc = time.UTC
 	}
-	startDay := time.Date(fromLocal.Year(), fromLocal.Month(), fromLocal.Day(), 0, 0, 0, 0, loc)
+	// Anchor calendar arithmetic at noon because some zones skip midnight.
+	startDay := time.Date(fromLocal.Year(), fromLocal.Month(), fromLocal.Day(), 12, 0, 0, 0, loc)
 	if policy.CadenceKind == CadenceOnce {
-		if day, err := time.ParseInLocation("2006-01-02", policy.DateLocal, loc); err == nil && day.After(startDay) {
+		if day, err := time.ParseInLocation("2006-01-02 15:04", policy.DateLocal+" 12:00", loc); err == nil && day.After(startDay) {
 			startDay = day
 		}
 	}

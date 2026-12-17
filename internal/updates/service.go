@@ -1754,7 +1754,11 @@ func (s *Service) RunRebootJob(req RebootRunRequest) {
 					return
 				}
 				if facts.UptimeSeconds > 0 && facts.UptimeSeconds < baseline.UptimeSeconds {
-					if facts.RebootRequired != nil && *facts.RebootRequired {
+					if facts.RebootRequired == nil {
+						r.appendStatusLog(fmt.Sprintf("\nReboot verification %d/%d: reboot-required marker could not be verified.", attempt, RebootVerificationAttempts))
+						continue
+					}
+					if *facts.RebootRequired {
 						r.appendStatusLog(fmt.Sprintf("\nReboot verification %d/%d: host returned, but still reports reboot required.", attempt, RebootVerificationAttempts))
 						continue
 					}

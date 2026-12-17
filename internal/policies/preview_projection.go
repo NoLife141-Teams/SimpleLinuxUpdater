@@ -79,7 +79,8 @@ func (s *Service) projectPolicyPreviewOccurrences(policy Policy, matched []Previ
 	deps := s.EnsureDeps()
 	loc, timezoneName := previewTimezone(deps)
 	now := deps.Now().In(loc).Truncate(time.Minute)
-	startDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	// Anchor calendar arithmetic at noon because some zones skip midnight.
+	startDay := time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, loc)
 	addPreviewFact(response, "application_timezone", fmt.Sprintf("Occurrences use the canonical application timezone %s.", timezoneName))
 	if policy.OnceConsumedAt != "" {
 		addPreviewFact(response, "once_consumed", fmt.Sprintf("One-time occurrence consumed at %s (accepted UTC %s). Editing its cadence, date/time or timezone does not rearm this policy; create a new policy for another operation.", policy.OnceConsumedAt, policy.OnceScheduledForUTC))
@@ -89,7 +90,7 @@ func (s *Service) projectPolicyPreviewOccurrences(policy Policy, matched []Previ
 		return
 	}
 	if policy.CadenceKind == CadenceOnce {
-		if day, err := time.ParseInLocation("2006-01-02", policy.DateLocal, loc); err == nil && day.After(startDay) {
+		if day, err := time.ParseInLocation("2006-01-02 15:04", policy.DateLocal+" 12:00", loc); err == nil && day.After(startDay) {
 			startDay = day
 		}
 	}
@@ -218,7 +219,7 @@ func (s *Service) projectPolicyPreviewConflicts(
 			}
 			canonicalSlot, _, ok := s.resolvePolicySlotForDay(
 				competing,
-				time.Date(slotLocal.Year(), slotLocal.Month(), slotLocal.Day(), 0, 0, 0, 0, loc),
+				time.Date(slotLocal.Year(), slotLocal.Month(), slotLocal.Day(), 12, 0, 0, 0, loc),
 			)
 			if !ok || !canonicalSlot.UTC().Equal(slotUTC.UTC()) {
 				continue

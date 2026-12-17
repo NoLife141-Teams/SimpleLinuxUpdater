@@ -186,8 +186,8 @@
             return summary;
         }
         function projectedInventory() {
-            const search = filters.search.toLowerCase();
-            const tag = filters.tag.toLowerCase();
+            const search = filters.search.trim().toLowerCase();
+            const tag = filters.tag.trim().toLowerCase();
             const filtered = inventory.filter(server => {
                 const effectiveKey = !!server.has_key || globalKeyAvailable;
                 if (filters.auth === "password" && !server.has_password) return false;

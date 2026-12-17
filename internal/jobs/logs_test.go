@@ -336,3 +336,24 @@ func openConfiguredJobLogTest(t *testing.T, config LogConfig) (*sql.DB, *Manager
 	manager := NewManager(NewSQLiteRepositoryWithLogConfig(db, config), ManagerOptions{Now: config.Now})
 	return db, manager
 }
+
+func TestLogTailAtOneByteOverLimit(t *testing.T) {
+	_, m := openConfiguredJobLogTest(t, LogConfig{RetentionDays: 30, MaxBytes: MinLogMaxBytes, Now: time.Now})
+	j, err := m.CreateJob(CreateParams{Kind: KindUpdate, ServerName: "alpha", Actor: "admin", Status: StatusRunning})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := strings.Repeat("H", LogHeadBytes) + strings.Repeat("T", MinLogMaxBytes-LogHeadBytes+1)
+	_, err = m.AppendActiveLogStream(j.ID, LogStreamStdout, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := m.GetJobWithLogs(j.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := MinLogMaxBytes - LogHeadBytes - len(LogTruncationMarker)
+	if got := strings.Count(f.LogsText, "T"); got != want {
+		t.Fatalf("input=%d limit=%d retained=%d tail=%d expected tail=%d", len(data), MinLogMaxBytes, len(f.LogsText), got, want)
+	}
+}

@@ -1,6 +1,6 @@
 module debian-updater
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/alexedwards/argon2id v1.0.0

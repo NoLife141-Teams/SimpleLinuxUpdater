@@ -869,3 +869,13 @@ test("operational export plans use explicit scopes and all filtered pages, witho
     assert.equal(effect.filename,"audit-v1.csv");
     assert.deepEqual(store.dispatch({type:"auditExportRequested",format:"html"}),[]);
 });
+
+test("tag fragments match within one tag only", () => {
+    const store = createStore();
+    store.dispatch({ type: "inventorySnapshotReceived", items: [
+        { name: "a", tags: ["prod", "west"] },
+        { name: "b", tags: ["prod west"] }
+    ] });
+    store.dispatch({ type: "filtersChanged", patch: { tag: "ROD WE" } });
+    assert.deepEqual(store.getView().inventory.filteredNames, ["b"]);
+});

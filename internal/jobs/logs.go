@@ -527,44 +527,51 @@ func (r *SQLiteRepository) enforceLogLimitTx(tx *sql.Tx, id string) error {
 		}
 		headEnd++
 	}
+	// A single chunk may span both cuts. Compute the tail from the
+	// original bytes, including any chunk already shortened for the head.
 	tailStart := len(chunks)
-	tailBytes := 0
-	for tailStart > headEnd && tailBytes+len(chunks[tailStart-1].data) <= tailBudget {
+	remaining := tailBudget
+	for remaining > 0 {
 		tailStart--
-		tailBytes += len(chunks[tailStart].data)
+		chunk := &chunks[tailStart]
+		size := len(chunk.data)
+		chunk.data = safeSuffixBytes(chunk.data, remaining)
+		remaining -= size
 	}
-	if tailStart > headEnd && tailBytes < tailBudget {
-		tailStart--
-		chunk := chunks[tailStart]
-		keep := safeSuffixBytes(chunk.data, tailBudget-tailBytes)
-		if _, err := tx.Exec("UPDATE job_log_chunks SET data = ? WHERE job_id = ? AND sequence = ?", []byte(keep), id, chunk.sequence); err != nil {
+	markerSequence := chunks[headEnd].sequence
+	if tailStart <= headEnd {
+		// No free sequence for the marker. The first truncation emits a
+		// reset, so we can reinsert the tail with fresh sequence numbers.
+		if _, err := tx.Exec("DELETE FROM job_log_chunks WHERE job_id = ? AND sequence >= ?", id, markerSequence); err != nil {
+			return err
+		}
+		next := chunks[len(chunks)-1].sequence + 1
+		for _, chunk := range chunks[tailStart:] {
+			if chunk.data == "" {
+				continue
+			}
+			if _, err := tx.Exec(`INSERT INTO job_log_chunks (job_id, sequence, stream, data, created_at)
+     VALUES (?, ?, ?, ?, ?)`, id, next, chunk.stream, []byte(chunk.data), chunk.createdAt); err != nil {
+				return err
+			}
+			next++
+		}
+		if _, err := tx.Exec("UPDATE jobs SET log_next_sequence = ? WHERE id = ?", next, id); err != nil {
+			return err
+		}
+	} else {
+		first := chunks[tailStart]
+		if _, err := tx.Exec("DELETE FROM job_log_chunks WHERE job_id = ? AND sequence >= ? AND sequence < ?", id, markerSequence, first.sequence); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE job_log_chunks SET data = ? WHERE job_id = ? AND sequence = ?", []byte(first.data), id, first.sequence); err != nil {
 			return err
 		}
 	}
-	markerSequence := int64(0)
-	if tailStart > headEnd {
-		markerSequence = chunks[headEnd].sequence
-	} else if tailStart < len(chunks) {
-		markerSequence = chunks[tailStart].sequence
-		tailStart++
-	} else {
-		return errors.New("job log truncation could not reserve a marker sequence")
-	}
 	if _, err := tx.Exec(`
-		DELETE FROM job_log_chunks
-		 WHERE job_id = ? AND sequence >= ? AND sequence < ?
-	`, id, chunks[headEnd].sequence, func() int64 {
-		if tailStart < len(chunks) {
-			return chunks[tailStart].sequence
-		}
-		return chunks[len(chunks)-1].sequence + 1
-	}()); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`
-		INSERT OR REPLACE INTO job_log_chunks (job_id, sequence, stream, data, created_at)
-		VALUES (?, ?, ?, ?, ?)
-	`, id, markerSequence, LogStreamSystem, []byte(LogTruncationMarker), FormatTimestamp(config.Now())); err != nil {
+  INSERT INTO job_log_chunks (job_id, sequence, stream, data, created_at)
+  VALUES (?, ?, ?, ?, ?)
+ `, id, markerSequence, LogStreamSystem, []byte(LogTruncationMarker), FormatTimestamp(config.Now())); err != nil {
 		return err
 	}
 	_, err = tx.Exec("UPDATE jobs SET logs_truncated = 1 WHERE id = ?", id)

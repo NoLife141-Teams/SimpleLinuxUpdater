@@ -6,6 +6,24 @@ The format is inspired by Keep a Changelog, and this project uses Semantic Versi
 
 ## [Unreleased]
 
+## [v0.6.1]
+
+### Fixed
+
+- Report a controlled reboot as verified only after SSH returns, uptime resets and the reboot-required marker is confirmed clear. Retry an inconclusive check without resending the reboot command.
+- Keep valid scheduled runs visible in previews, next-run times and missed-run history when a daylight saving transition skips local midnight.
+- Preserve the newest job output when inserting the truncation marker at the log size limit.
+- Match inventory tag fragments within a single tag and ignore surrounding whitespace in search and tag filters.
+
+### Changed
+
+- Update the SQLite driver to 1.64.0 and the container runtime base to Alpine 3.25.
+- Stabilize SQLite, backup and browser tests and keep the native Ubuntu package sources during CI.
+
+### Security
+
+- Build with Go 1.26.12 and update the Go networking and cryptography dependencies, including golang.org/x/net 0.64.0 and golang.org/x/crypto 0.61.0.
+
 ## [v0.6.0]
 
 ### Added

@@ -16,14 +16,14 @@
 
 ## Docker (recommended)
 
-The Docker examples use v0.6.0. Until its image is published, substitute the
+The Docker examples use v0.6.1. Until its image is published, substitute the
 latest published tag.
 [Latest published release](https://github.com/NoLife141-Teams/SimpleLinuxUpdater/releases/latest)
 
 Use a named volume for persistence:
 
 ```bash
-docker run --env-file .env -p 127.0.0.1:8080:8080 -v debian-updater-data:/data ghcr.io/nolife141-teams/simplelinuxupdater:v0.6.0
+docker run --env-file .env -p 127.0.0.1:8080:8080 -v debian-updater-data:/data ghcr.io/nolife141-teams/simplelinuxupdater:v0.6.1
 ```
 
 The example publishes the UI on IPv4 loopback for first-run setup and use with
@@ -43,7 +43,7 @@ Release tags publish images to GitHub Container Registry:
 Example:
 
 ```bash
-docker pull ghcr.io/nolife141-teams/simplelinuxupdater:v0.6.0
+docker pull ghcr.io/nolife141-teams/simplelinuxupdater:v0.6.1
 ```
 
 ## Binary deployment
@@ -126,7 +126,7 @@ If an attacker obtains both the SQLite DB and the encryption key file, stored se
 
 ## Upgrade procedure
 
-Follow the [upgrade, restore and rollback guide](upgrading.md#from-v058-to-v060)
+Follow the [upgrade, restore and rollback guide](upgrading.md#from-v060-to-v061)
 for concrete Docker and binary archive commands. Export and verify a backup
 before stopping the old process, retain its matching image/binary and assets,
 then deploy the candidate with the same data paths. Setup stays closed. When

@@ -45,6 +45,9 @@ test("delivery history opens the report and exact pending approval by keyboard o
 });
 
 async function signInThroughLink(page, baseURL, role) {
+    // Unload the previous dashboard before expiring its session. Its background
+    // requests could otherwise redirect to login during the link navigation.
+    await page.goto("about:blank");
     await page.context().clearCookies();
     await page.goto(approvalLink());
     await completeApprovalSignIn(page, baseURL, role);

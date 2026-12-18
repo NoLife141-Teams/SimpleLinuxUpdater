@@ -5,6 +5,22 @@
 Use the image digest recorded in the published release's `publication.json`,
 or download the matching versioned binary archive and checksum list.
 
+## From v0.6.0 to v0.6.1
+
+Finish or cancel pending maintenance and verify an encrypted backup. Keep
+the v0.6.0 binary and web assets or the previous image digest for rollback.
+Use the existing data paths and replace the executable, templates and static
+files together. This patch requires no new configuration or schema migration
+for v0.6.0 installations.
+
+After restarting, reload open tabs and confirm the version in Status. Check
+the next scheduled run, especially in time zones that skip midnight. A
+controlled reboot now requires confirmation that the reboot-required marker
+cleared. If the marker remains unreadable, review the job log and host state
+before deciding whether any further action is needed.
+
+If upgrading from v0.5.8, also follow the migration steps below.
+
 ## From v0.5.8 to v0.6.0
 
 Before upgrading, finish or cancel maintenance and verify an encrypted backup
@@ -243,12 +259,12 @@ on the private qualification bridge.
 ## Binary archive
 
 Download the target platform archive and its checksum list from the same
-versioned GitHub Release. The example uses v0.6.0 once it is published. For
+versioned GitHub Release. The example uses v0.6.1 once it is published. For
 another published version, set `VERSION` to match its release. On Linux amd64,
 run these commands in a new staging directory.
 
 ```bash
-VERSION='0.6.0'
+VERSION='0.6.1'
 ARCHIVE="SimpleLinuxUpdater_${VERSION}_linux_amd64.tar.gz"
 BASE="https://github.com/NoLife141-Teams/SimpleLinuxUpdater/releases/download/v${VERSION}"
 curl --fail --location --output "$ARCHIVE" "$BASE/$ARCHIVE"

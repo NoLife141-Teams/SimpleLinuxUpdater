@@ -496,12 +496,12 @@ Default behavior:
 
 ## Environment file (.env)
 
-Pass `--env-file` to load `.env` in Docker. Until the v0.6.0 image is published,
+Pass `--env-file` to load `.env` in Docker. Until the v0.6.1 image is published,
 substitute the latest published tag.
 [Latest published release](https://github.com/NoLife141-Teams/SimpleLinuxUpdater/releases/latest)
 
 ```bash
-docker run --env-file .env -p 127.0.0.1:8080:8080 -v debian-updater-data:/data ghcr.io/nolife141-teams/simplelinuxupdater:v0.6.0
+docker run --env-file .env -p 127.0.0.1:8080:8080 -v debian-updater-data:/data ghcr.io/nolife141-teams/simplelinuxupdater:v0.6.1
 ```
 
 ## CVEs for available updates

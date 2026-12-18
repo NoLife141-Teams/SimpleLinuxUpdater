@@ -12,7 +12,12 @@ import (
 )
 
 func TestAppScopedBackupRestoreReloadsApplicationTime(t *testing.T) {
-	app := newUpdatePolicyTestApp(t, filepath.Join(t.TempDir(), "restore-timezone.db"))
+	// Use the runtime-owned handle so restore closes it before replacing
+	// the SQLite file and reopens it for every application service.
+	app := newTestApp(t, testAppOptions{
+		DBPath: filepath.Join(t.TempDir(), "restore-timezone.db"),
+		Deps:   AppDeps{DB: getDB},
+	})
 	module := app.Deps.ApplicationTime
 	if _, err := module.Configure(t.Context(), "UTC"); err != nil {
 		t.Fatal(err)
@@ -35,8 +40,10 @@ func TestAppScopedBackupRestoreReloadsApplicationTime(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	stored, err := getSettingValue(appTimezoneSetting)
-	if err != nil || stored != "UTC" {
+	// Read through the application service provider so a stale handle to
+	// the pre-restore database cannot be hidden by a fresh global lookup.
+	var stored string
+	if err := app.Deps.DB().QueryRow("SELECT value FROM settings WHERE key = ?", appTimezoneSetting).Scan(&stored); err != nil || stored != "UTC" {
 		t.Fatalf("persisted timezone = %q, %v; want UTC", stored, err)
 	}
 	if got := module.Current().ResolvedName; got != stored {

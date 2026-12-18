@@ -1192,7 +1192,7 @@ func TestBackupAPIExportRestoreLifecycle(t *testing.T) {
 	preserveEncryptionState(t)
 	t.Setenv("DEBIAN_UPDATER_DB_PATH", filepath.Join(t.TempDir(), "backup-lifecycle.db"))
 
-	r, err := setupRouter()
+	r, err := setupRouterWithDeps(appDepsWithDefaultsForTest(t, AppDeps{}))
 	if err != nil {
 		t.Fatalf("setupRouter() unexpected error: %v", err)
 	}
@@ -1506,7 +1506,7 @@ func TestBackupRoutesRequireAuthentication(t *testing.T) {
 	t.Setenv("DEBIAN_UPDATER_DB_PATH", filepath.Join(t.TempDir(), "backup-auth-gate.db"))
 
 	gin.SetMode(gin.TestMode)
-	r, err := setupRouter()
+	r, err := setupRouterWithDeps(appDepsWithDefaultsForTest(t, AppDeps{}))
 	if err != nil {
 		t.Fatalf("setupRouter() unexpected error: %v", err)
 	}
@@ -1548,7 +1548,7 @@ func TestBackupWriteRoutesRequireSameOrigin(t *testing.T) {
 	preserveEncryptionState(t)
 	t.Setenv("DEBIAN_UPDATER_DB_PATH", filepath.Join(t.TempDir(), "backup-same-origin.db"))
 
-	r, err := setupRouter()
+	r, err := setupRouterWithDeps(appDepsWithDefaultsForTest(t, AppDeps{}))
 	if err != nil {
 		t.Fatalf("setupRouter() unexpected error: %v", err)
 	}
@@ -1582,7 +1582,7 @@ func TestBackupExportRejectsOversizedJSONBody(t *testing.T) {
 	preserveEncryptionState(t)
 	t.Setenv("DEBIAN_UPDATER_DB_PATH", filepath.Join(t.TempDir(), "backup-export-body-cap.db"))
 
-	r, err := setupRouter()
+	r, err := setupRouterWithDeps(appDepsWithDefaultsForTest(t, AppDeps{}))
 	if err != nil {
 		t.Fatalf("setupRouter() unexpected error: %v", err)
 	}
@@ -1620,10 +1620,10 @@ func TestBackupRoutesRejectWhileServerActionsAreActive(t *testing.T) {
 	t.Setenv("DEBIAN_UPDATER_DB_PATH", filepath.Join(t.TempDir(), "backup-busy-actions.db"))
 
 	routeState := newServerState()
-	r, err := setupRouterWithDeps(AppDeps{
+	r, err := setupRouterWithDeps(appDepsWithDefaultsForTest(t, AppDeps{
 		ServerState:            routeState,
 		ServerInventoryService: newServerInventoryServiceWithState(routeState),
-	})
+	}))
 	if err != nil {
 		t.Fatalf("setupRouter() unexpected error: %v", err)
 	}

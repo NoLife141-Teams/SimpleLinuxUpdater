@@ -16,6 +16,51 @@ import run
 
 
 class HarnessSafetyTests(unittest.TestCase):
+    def test_outage_setup_waits_only_for_primary_storage_contention(self):
+        harness = object.__new__(run.Harness)
+        harness.api = run.API(12345, include_error_body=False)
+        harness.api.client = mock.Mock()
+
+        def reply(code, body):
+            response = mock.Mock(code=code)
+            response.read.return_value = json.dumps(body).encode()
+            return response
+
+        send = harness.api.client.open
+        send.side_effect = [reply(400, {"error": "primary backup storage is still being accessed"}),
+                            reply(200, {"configured": True})]
+        with mock.patch.object(run.time, "sleep"):
+            harness.configure_outage_backup()
+        self.assertEqual(send.call_count, 2)
+        for call in send.call_args_list:
+            request = call.args[0]
+            self.assertEqual((request.method, request.selector), ("PUT", "/api/backup/automation"))
+
+        for code, result in ((400, {"error": "private detail"}), (200, {"configured": False})):
+            with self.subTest(code=code):
+                send.reset_mock()
+                send.side_effect = [reply(code, result)]
+                with self.assertRaisesRegex(AssertionError, "configuration failed") as caught:
+                    harness.configure_outage_backup()
+                self.assertNotIn("private detail", str(caught.exception))
+                send.assert_called_once()
+
+    def test_restore_baseline_waits_for_failed_restore_deliveries(self):
+        harness = object.__new__(run.Harness)
+        harness.api = mock.Mock()
+        destinations = {"webhook", "discord", "telegram"}
+        deliveries = [{"event_type": "backup.restore", "state": "succeeded", "destination": name}
+                      for name in sorted(destinations)]
+        unrelated = dict(deliveries[-1], event_type="apt.reconciliation.required")
+        harness.api.request.side_effect = [
+            {"items": [*deliveries[:-1], unrelated]},
+            {"items": [*deliveries[:-1], dict(deliveries[-1], state="claimed")]},
+            {"items": deliveries},
+        ]
+        with mock.patch.object(run.time, "sleep"):
+            harness.wait_for_rejected_restore_deliveries(destinations)
+        self.assertEqual(harness.api.request.call_count, 3)
+
     def test_secondary_outage_control_waits_for_one_verified_publication(self):
         harness = object.__new__(run.Harness)
         harness.api = mock.Mock()

@@ -1007,6 +1007,17 @@ class Harness:
                 return
             raise AssertionError("restore request did not lose its connection to the killed process")
 
+    def wait_for_rejected_restore_deliveries(self, destinations):
+        # The 507 audit emits backup.restore while isolation is still inactive.
+        # Each destination completes independently, even after the HTTP response.
+        def delivered():
+            history = self.api.request("GET", "/api/notifications/delivery-history")
+            rows = [row for row in history["items"] if row["event_type"] == "backup.restore"]
+            return (len(rows) == len(destinations)
+                    and {row["destination"] for row in rows if row["state"] == "succeeded"} == destinations)
+
+        until(delivered, "storage refusal notifications did not finish before isolation")
+
     def qualify_restore_isolation(self, record):
         # The previous qualification preserves an APT incident, so reuse its
         # healthy SSH target without deleting the blocked inventory entry.
@@ -1093,6 +1104,8 @@ finally:
             traffic[phase] = {"ssh_connections": ssh, "notification_receipts": len(delivery)}
             return ssh, delivery
 
+        destinations = {"webhook", "discord", "telegram"}
+        self.wait_for_rejected_restore_deliveries(destinations)
         baseline_ssh, baseline_receipts = sample_traffic("before_restore")
         require(baseline_ssh > 0, "SSH fixture did not instrument connections")
         restored = self.api.backup_archive("restore", archive, passphrase, isolate=True)
@@ -1132,7 +1145,6 @@ finally:
         require(final_ssh == baseline_ssh and traffic["same_receipts_as_baseline"],
                 "SSH or notification traffic left the isolated installation")
         queued = self.api.request("GET", "/api/notifications/delivery-history")["items"]
-        destinations = {"webhook", "discord", "telegram"}
         require({row["destination"] for row in queued
                  if row["event_type"] == "backup.restore" and row["state"] == "pending"} == destinations,
                 "the receipt fixture never had an eligible delivery queued for every destination")
@@ -1515,6 +1527,21 @@ assert trust.read_bytes() == b'fixture trust' and marker.read_bytes() == b'fixtu
                       secondary_archive_used_with_primary_unavailable=True)
         return archive, passphrase
 
+    def configure_outage_backup(self):
+        # Startup probes can briefly hold the primary slot. Only this refusal
+        # precedes persistence. Never replay the subsequent control backup.
+        def configured():
+            result = self.api.request("PUT", "/api/backup/automation", {
+                "enabled": False, "cadence": "daily", "time": "02:00", "weekday": 0,
+                "include_known_hosts": True, "retain": 2,
+            }, allowed=(200, 400))
+            if result.get("error") == "primary backup storage is still being accessed":
+                return False
+            require(result.get("configured") is True, "backup configuration failed")
+            return True
+
+        until(configured, "primary backup storage remained busy", seconds=5)
+
     def qualify_backup_storage_outage(self, record):
         from target import WEBHOOK_PORT
 
@@ -1522,10 +1549,8 @@ assert trust.read_bytes() == b'fixture trust' and marker.read_bytes() == b'fixtu
         credentials = {"username": "fixture-admin", "password": self.password}
         self.api.request("POST", "/api/auth/login", credentials)
         self.api.request("POST", "/api/auth/reauthenticate", {"password": self.password})
-        self.api.request("PUT", "/api/backup/automation", {
-            "enabled": False, "cadence": "daily", "time": "02:00", "weekday": 0,
-            "include_known_hosts": True, "retain": 2,
-        })
+        record["checkpoint"] = "primary-configuration"
+        self.configure_outage_backup()
         record["checkpoint"] = "verified-publication"
         until(lambda: all(s["status"] != "facts_refresh" for s in self.api.request("GET", "/api/servers")),
               "pre-publication facts did not settle")

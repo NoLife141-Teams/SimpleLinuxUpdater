@@ -42,6 +42,9 @@ type conditionHarness struct {
 func newConditionHarness(t testing.TB) *conditionHarness {
 	t.Helper()
 	db := openOutboxTestDB(t, "conditions.db")
+	// Match the application pool when a restart wakes the worker while
+	// the test reads the recovered health snapshot.
+	db.SetMaxOpenConns(1)
 	prepareOutboxSettings(t, db, "https://hooks.example.test/test", true)
 	h := &conditionHarness{db: db, now: time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC), client: &conditionTestClient{}}
 	deps := outboxTestDeps(db, time.Hour)

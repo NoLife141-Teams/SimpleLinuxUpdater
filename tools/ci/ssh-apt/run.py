@@ -1515,6 +1515,21 @@ assert trust.read_bytes() == b'fixture trust' and marker.read_bytes() == b'fixtu
                       secondary_archive_used_with_primary_unavailable=True)
         return archive, passphrase
 
+    def configure_outage_backup(self):
+        # Startup probes can briefly hold the primary slot. Only this refusal
+        # precedes persistence. Never replay the subsequent control backup.
+        def configured():
+            result = self.api.request("PUT", "/api/backup/automation", {
+                "enabled": False, "cadence": "daily", "time": "02:00", "weekday": 0,
+                "include_known_hosts": True, "retain": 2,
+            }, allowed=(200, 400))
+            if result.get("error") == "primary backup storage is still being accessed":
+                return False
+            require(result.get("configured") is True, "backup configuration failed")
+            return True
+
+        until(configured, "primary backup storage remained busy", seconds=5)
+
     def qualify_backup_storage_outage(self, record):
         from target import WEBHOOK_PORT
 
@@ -1522,10 +1537,8 @@ assert trust.read_bytes() == b'fixture trust' and marker.read_bytes() == b'fixtu
         credentials = {"username": "fixture-admin", "password": self.password}
         self.api.request("POST", "/api/auth/login", credentials)
         self.api.request("POST", "/api/auth/reauthenticate", {"password": self.password})
-        self.api.request("PUT", "/api/backup/automation", {
-            "enabled": False, "cadence": "daily", "time": "02:00", "weekday": 0,
-            "include_known_hosts": True, "retain": 2,
-        })
+        record["checkpoint"] = "primary-configuration"
+        self.configure_outage_backup()
         record["checkpoint"] = "verified-publication"
         until(lambda: all(s["status"] != "facts_refresh" for s in self.api.request("GET", "/api/servers")),
               "pre-publication facts did not settle")

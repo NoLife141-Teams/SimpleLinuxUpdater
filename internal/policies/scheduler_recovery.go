@@ -412,7 +412,8 @@ func (s *Service) latestMissedScheduledSlots(watermarkUTC, currentUTC time.Time)
 		loc = time.Local
 	}
 	currentLocal := currentUTC.In(loc)
-	currentDay := time.Date(currentLocal.Year(), currentLocal.Month(), currentLocal.Day(), 0, 0, 0, 0, loc)
+	// Anchor calendar arithmetic at noon because some zones skip midnight.
+	currentDay := time.Date(currentLocal.Year(), currentLocal.Month(), currentLocal.Day(), 12, 0, 0, 0, loc)
 	maxDaysBack := int(DefaultSchedulerRecoveryHorizon/(24*time.Hour)) + 1
 
 	byKey := make(map[string]*missedScheduledSlot)

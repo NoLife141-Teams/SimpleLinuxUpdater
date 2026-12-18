@@ -169,55 +169,72 @@ func TestServiceRefreshServerFactsUsesBoundedReadOnlySessionAndPersists(t *testi
 }
 
 func TestRunRebootJobVerifiesSSHRecoveryAndUptimeReset(t *testing.T) {
-	server := servers.Server{Name: "srv-reboot", Host: "example.org", Port: 22, User: "root"}
-	inventory := []servers.Server{server}
-	statuses := map[string]*servers.ServerStatus{server.Name: {Name: server.Name, Status: "done"}}
-	state := servers.NewState(&sync.Mutex{}, &inventory, &statuses, nil)
-	rebootRequired := false
-	opens := 0
-	commandSent := false
-	saved := false
-	service := NewService(ServiceDeps{
-		ServerState: state,
-		HostMaintenanceSessions: HostMaintenanceSessionFactoryFunc(func(_ context.Context, req HostMaintenanceSessionRequest) (HostMaintenanceSession, error) {
-			opens++
-			if opens == 1 {
-				return &HostMaintenanceSessionFuncs{
-					CollectServerFactsFunc: func(context.Context) ServerFactsRecord {
-						return ServerFactsRecord{ServerName: server.Name, UptimeSeconds: 7200, RunningKernelVersion: "6.12.1"}
-					},
-					RunCommandFunc: func(_ context.Context, command HostCommandRequest) (HostCommandResult, error) {
-						if command.Command != ControlledRebootCmd || command.Effect != HostCommandEffectSystemStateMutation || command.ReplayPolicy != ReplayNever {
-							t.Fatalf("reboot command = %+v", command)
+	for _, tc := range []struct {
+		name            string
+		unknownAttempts int
+		wantStatus      string
+		wantOpens       int
+	}{
+		{"cleared", 0, "done", 2},
+		{"unknown then cleared", 1, "done", 3},
+		{"unknown throughout", RebootVerificationAttempts, "error", 1 + RebootVerificationAttempts},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := servers.Server{Name: "srv-reboot", Host: "example.org", Port: 22, User: "root"}
+			inventory := []servers.Server{server}
+			statuses := map[string]*servers.ServerStatus{server.Name: {Name: server.Name, Status: "done"}}
+			state := servers.NewState(&sync.Mutex{}, &inventory, &statuses, nil)
+			rebootRequired := false
+			opens := 0
+			commandSent := false
+			saved := false
+			service := NewService(ServiceDeps{
+				ServerState: state,
+				HostMaintenanceSessions: HostMaintenanceSessionFactoryFunc(func(_ context.Context, req HostMaintenanceSessionRequest) (HostMaintenanceSession, error) {
+					opens++
+					if opens == 1 {
+						return &HostMaintenanceSessionFuncs{
+							CollectServerFactsFunc: func(context.Context) ServerFactsRecord {
+								return ServerFactsRecord{ServerName: server.Name, UptimeSeconds: 7200, RunningKernelVersion: "6.12.1"}
+							},
+							RunCommandFunc: func(_ context.Context, command HostCommandRequest) (HostCommandResult, error) {
+								if command.Command != ControlledRebootCmd || command.Effect != HostCommandEffectSystemStateMutation || command.ReplayPolicy != ReplayNever {
+									t.Fatalf("reboot command = %+v", command)
+								}
+								commandSent = true
+								return HostCommandResult{Attempts: 1}, nil
+							},
+						}, nil
+					}
+					if req.RetryPolicy.MaxAttempts != 1 || req.DialOperation != "reboot.verify.ssh_dial" {
+						t.Fatalf("verification request = %+v", req)
+					}
+					return &HostMaintenanceSessionFuncs{CollectServerFactsFunc: func(context.Context) ServerFactsRecord {
+						facts := ServerFactsRecord{ServerName: server.Name, UptimeSeconds: 15, RunningKernelVersion: "6.12.2"}
+						if opens-1 > tc.unknownAttempts {
+							facts.RebootRequired = &rebootRequired
 						}
-						commandSent = true
-						return HostCommandResult{Attempts: 1}, nil
-					},
-				}, nil
-			}
-			if req.RetryPolicy.MaxAttempts != 1 || req.DialOperation != "reboot.verify.ssh_dial" {
-				t.Fatalf("verification request = %+v", req)
-			}
-			return &HostMaintenanceSessionFuncs{CollectServerFactsFunc: func(context.Context) ServerFactsRecord {
-				return ServerFactsRecord{ServerName: server.Name, UptimeSeconds: 15, RunningKernelVersion: "6.12.2", RebootRequired: &rebootRequired}
-			}}, nil
-		}),
-		CurrentJobManager: func() *jobs.Manager { return nil },
-		AuditWithActor:    func(string, string, string, string, string, string, string, map[string]any) {},
-		Sleep:             func(time.Duration) {},
-		SaveServerFacts: func(facts ServerFactsRecord) error {
-			saved = facts.UptimeSeconds == 15
-			return nil
-		},
-	})
-	service.RunRebootJob(RebootRunRequest{Server: server, Policy: RetryPolicy{MaxAttempts: 2, BaseDelay: time.Second, MaxDelay: 2 * time.Second}})
+						return facts
+					}}, nil
+				}),
+				CurrentJobManager: func() *jobs.Manager { return nil },
+				AuditWithActor:    func(string, string, string, string, string, string, string, map[string]any) {},
+				Sleep:             func(time.Duration) {},
+				SaveServerFacts: func(facts ServerFactsRecord) error {
+					saved = facts.UptimeSeconds == 15
+					return nil
+				},
+			})
+			service.RunRebootJob(RebootRunRequest{Server: server, Policy: RetryPolicy{MaxAttempts: 2, BaseDelay: time.Second, MaxDelay: 2 * time.Second}})
 
-	status := state.CurrentStatusSnapshot(server.Name)
-	if status == nil || status.Status != "done" || !strings.Contains(status.Logs, "Reboot verified") {
-		t.Fatalf("final reboot status = %+v", status)
-	}
-	if opens != 2 || !commandSent || !saved {
-		t.Fatalf("opens=%d commandSent=%t saved=%t, want 2/true/true", opens, commandSent, saved)
+			status := state.CurrentStatusSnapshot(server.Name)
+			if status == nil || status.Status != tc.wantStatus || strings.Contains(status.Logs, "Reboot verified") != (tc.wantStatus == "done") {
+				t.Fatalf("final reboot status = %+v", status)
+			}
+			if opens != tc.wantOpens || !commandSent || saved != (tc.wantStatus == "done") {
+				t.Fatalf("opens=%d commandSent=%t saved=%t, want %d/true/%t", opens, commandSent, saved, tc.wantOpens, tc.wantStatus == "done")
+			}
+		})
 	}
 }
 

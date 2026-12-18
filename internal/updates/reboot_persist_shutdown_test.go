@@ -41,7 +41,7 @@ func TestRunRebootJobCancellationDuringFactsPersistenceIsInterrupted(t *testing.
 				if factsCalls == 1 {
 					return ServerFactsRecord{ServerName: server.Name, UptimeSeconds: 3600, RunningKernelVersion: "6.8.0-old"}
 				}
-				return ServerFactsRecord{ServerName: server.Name, UptimeSeconds: 12, RunningKernelVersion: "6.8.0-new"}
+				return ServerFactsRecord{ServerName: server.Name, UptimeSeconds: 12, RunningKernelVersion: "6.8.0-new", RebootRequired: new(bool)}
 			},
 			RunCommandFunc: func(_ context.Context, req HostCommandRequest) (HostCommandResult, error) {
 				if req.Operation != "reboot.command" {

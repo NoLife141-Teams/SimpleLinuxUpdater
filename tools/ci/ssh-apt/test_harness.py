@@ -16,6 +16,22 @@ import run
 
 
 class HarnessSafetyTests(unittest.TestCase):
+    def test_restore_baseline_waits_for_failed_restore_deliveries(self):
+        harness = object.__new__(run.Harness)
+        harness.api = mock.Mock()
+        destinations = {"webhook", "discord", "telegram"}
+        deliveries = [{"event_type": "backup.restore", "state": "succeeded", "destination": name}
+                      for name in sorted(destinations)]
+        unrelated = dict(deliveries[-1], event_type="apt.reconciliation.required")
+        harness.api.request.side_effect = [
+            {"items": [*deliveries[:-1], unrelated]},
+            {"items": [*deliveries[:-1], dict(deliveries[-1], state="claimed")]},
+            {"items": deliveries},
+        ]
+        with mock.patch.object(run.time, "sleep"):
+            harness.wait_for_rejected_restore_deliveries(destinations)
+        self.assertEqual(harness.api.request.call_count, 3)
+
     def test_secondary_outage_control_waits_for_one_verified_publication(self):
         harness = object.__new__(run.Harness)
         harness.api = mock.Mock()

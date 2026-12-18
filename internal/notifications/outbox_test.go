@@ -564,6 +564,7 @@ func TestNotificationOutboxRetainsDestinationSkipReasons(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db := openOutboxTestDB(t, "destination-skip.db")
+			db.SetMaxOpenConns(1)
 			server, requests := newOutboxHTTPServer(t)
 			endpoint := ""
 			if tc.configured {
@@ -585,9 +586,13 @@ func TestNotificationOutboxRetainsDestinationSkipReasons(t *testing.T) {
 			if err := insertOutboxRows(t.Context(), db, rows, now.Format(time.RFC3339Nano)); err != nil {
 				t.Fatal(err)
 			}
-			svc := NewService(outboxTestDeps(db, 5*time.Millisecond))
-			t.Cleanup(func() { closeOutboxService(t, svc) })
-			waitForLatestOutboxState(t, db, outboxStateSkipped)
+			// Stop polling before assertPersistedSkipReason opens a separate
+			// SQLite connection to verify the committed outcome.
+			func() {
+				svc := NewService(outboxTestDeps(db, 5*time.Millisecond))
+				defer closeOutboxService(t, svc)
+				waitForLatestOutboxState(t, db, outboxStateSkipped)
+			}()
 			if got := atomic.LoadInt32(requests); got != 0 {
 				t.Fatalf("requests=%d, want delivery skipped", got)
 			}
